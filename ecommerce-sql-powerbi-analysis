@@ -1,1 +1,115 @@
+-- =====================================================
+-- OUTDOOR GEAR E-COMMERCE DATABASE (PostgreSQL)
+-- How to run:
+--   1) In pgAdmin, create the database:  CREATE DATABASE ecommerce;
+--   2) Open Query Tool on the ecommerce database and run this script
+--   3) Import the CSV files (see DATA IMPORT section below)
+-- =====================================================
 
+DROP TABLE IF EXISTS returns, shipments, payments, order_items, orders, products, customers CASCADE;
+
+-- 1. CUSTOMERS
+CREATE TABLE customers (
+    customer_id      INT PRIMARY KEY,
+    first_name       VARCHAR(50)  NOT NULL,
+    last_name        VARCHAR(50)  NOT NULL,
+    email            VARCHAR(100) NOT NULL UNIQUE,
+    phone            VARCHAR(30),                       -- NULL allowed (~8.6k missing)
+    country          VARCHAR(50)  NOT NULL,
+    city             VARCHAR(50)  NOT NULL,
+    signup_date      DATE         NOT NULL,
+    loyalty_tier     VARCHAR(10)  NOT NULL CHECK (loyalty_tier IN ('none','silver','gold','platinum')),
+    marketing_opt_in SMALLINT     NOT NULL CHECK (marketing_opt_in IN (0,1))
+);
+
+-- 2. PRODUCTS
+CREATE TABLE products (
+    product_id   INT PRIMARY KEY,
+    sku          VARCHAR(20)  NOT NULL UNIQUE,
+    product_name VARCHAR(150) NOT NULL,
+    category     VARCHAR(50)  NOT NULL,
+    brand        VARCHAR(50)  NOT NULL,
+    unit_price   NUMERIC(10,2) NOT NULL CHECK (unit_price >= 0),
+    unit_cost    NUMERIC(10,2) NOT NULL CHECK (unit_cost >= 0),
+    weight_kg    NUMERIC(6,2),                          -- NULL allowed (78 missing)
+    is_active    SMALLINT NOT NULL CHECK (is_active IN (0,1)),
+    created_at   DATE NOT NULL
+);
+
+-- 3. ORDERS
+CREATE TABLE orders (
+    order_id        INT PRIMARY KEY,
+    customer_id     INT NOT NULL REFERENCES customers(customer_id),
+    order_date      TIMESTAMP NOT NULL,
+    status          VARCHAR(15) NOT NULL CHECK (status IN ('delivered','returned','cancelled','shipped','processing')),
+    channel         VARCHAR(15) NOT NULL CHECK (channel IN ('web','app','marketplace','store')),
+    subtotal        NUMERIC(12,2) NOT NULL,
+    discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+    shipping_fee    NUMERIC(12,2) NOT NULL DEFAULT 0,
+    tax_amount      NUMERIC(12,2) NOT NULL DEFAULT 0,
+    total_amount    NUMERIC(12,2) NOT NULL,
+    currency        CHAR(3) NOT NULL
+);
+
+-- 4. ORDER_ITEMS
+CREATE TABLE order_items (
+    order_item_id INT PRIMARY KEY,
+    order_id      INT NOT NULL REFERENCES orders(order_id),
+    product_id    INT NOT NULL REFERENCES products(product_id),
+    quantity      INT NOT NULL CHECK (quantity > 0),
+    unit_price    NUMERIC(10,2) NOT NULL,
+    line_total    NUMERIC(12,2) NOT NULL
+);
+
+-- 5. PAYMENTS
+CREATE TABLE payments (
+    payment_id INT PRIMARY KEY,
+    order_id   INT NOT NULL REFERENCES orders(order_id),
+    method     VARCHAR(20) NOT NULL,
+    amount     NUMERIC(12,2) NOT NULL,
+    paid_at    TIMESTAMP NOT NULL,
+    status     VARCHAR(15) NOT NULL CHECK (status IN ('captured','refunded','failed'))
+);
+
+-- 6. SHIPMENTS
+CREATE TABLE shipments (
+    shipment_id     INT PRIMARY KEY,
+    order_id        INT NOT NULL REFERENCES orders(order_id),
+    carrier         VARCHAR(30) NOT NULL,
+    tracking_number VARCHAR(30) NOT NULL UNIQUE,
+    shipped_at      TIMESTAMP NOT NULL,
+    delivered_at    TIMESTAMP,                          -- NULL = still in transit
+    status          VARCHAR(15) NOT NULL
+);
+
+-- 7. RETURNS
+CREATE TABLE returns (
+    return_id     INT PRIMARY KEY,
+    order_item_id INT NOT NULL REFERENCES order_items(order_item_id),
+    reason        VARCHAR(30) NOT NULL,
+    refund_amount NUMERIC(12,2) NOT NULL,
+    requested_at  TIMESTAMP NOT NULL,
+    status        VARCHAR(15) NOT NULL
+);
+
+-- Indexes (speed up joins and filters)
+CREATE INDEX idx_orders_customer   ON orders(customer_id);
+CREATE INDEX idx_orders_date       ON orders(order_date);
+CREATE INDEX idx_items_order       ON order_items(order_id);
+CREATE INDEX idx_items_product     ON order_items(product_id);
+CREATE INDEX idx_payments_order    ON payments(order_id);
+CREATE INDEX idx_shipments_order   ON shipments(order_id);
+CREATE INDEX idx_returns_item      ON returns(order_item_id);
+
+-- =====================================================
+-- VERIFY: expected row counts
+-- customers 26000 | products 1500 | orders 90000 | order_items 200000
+-- payments 90000 | shipments 83885 | returns 8000
+-- =====================================================
+-- SELECT 'customers' t, COUNT(*) FROM customers UNION ALL
+-- SELECT 'products', COUNT(*) FROM products UNION ALL
+-- SELECT 'orders', COUNT(*) FROM orders UNION ALL
+-- SELECT 'order_items', COUNT(*) FROM order_items UNION ALL
+-- SELECT 'payments', COUNT(*) FROM payments UNION ALL
+-- SELECT 'shipments', COUNT(*) FROM shipments UNION ALL
+-- SELECT 'returns', COUNT(*) FROM returns;
