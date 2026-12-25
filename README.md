@@ -23,8 +23,6 @@ End-to-end analysis of an online outdoor-gear store using **PostgreSQL** and **P
 | Order items | 200,000 |
 | Returns | 8,000 |
 
-Source: [add dataset source or link here]
-
 ## Tools
 
 PostgreSQL (joins, CTEs, window functions, views, indexes) | Power BI (DAX, data modeling) | pgAdmin
